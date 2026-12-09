@@ -1,4 +1,4 @@
-16:10 04.12.2026<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="ru">
 <head>
   <meta charset="UTF-8">
@@ -9,8 +9,12 @@
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 </head>
 <body>
-  <!-- Static atmospheric background; artwork slot is intentionally left empty until the licensed image is supplied. -->
-  <div class="bg-wrapper" aria-hidden="true"></div>
+  <!-- Live Berserk background video -->
+  <div class="bg-wrapper" aria-hidden="true">
+    <video class="bg-video" id="bgVideo" autoplay muted loop playsinline preload="auto" disablepictureinpicture poster="assets/berserker-bg.webp">
+      <source src="assets/berserker-bg.webm" type="video/webm">
+    </video>
+  </div>
 
   <!-- Header: logo left, search + nav right (no solid bar over head) -->
   <header class="header">
