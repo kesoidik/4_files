@@ -18,7 +18,7 @@
 }
 
 body {
-  font-family: 'Inter', system-ui, sans-serif;
+  font-family: 'Manrope', system-ui, sans-serif;
   color: var(--text);
   background: var(--bg-dark);
   min-height: 100vh;
@@ -111,7 +111,7 @@ body {
   display: flex;
   align-items: center;
   gap: 10px;
-  font-family: 'Orbitron', sans-serif;
+  font-family: 'Cormorant Garamond', Georgia, serif;
   font-weight: 700;
   font-size: 1.25rem;
   letter-spacing: 1px;
@@ -200,7 +200,7 @@ body {
 }
 
 .hero h1 {
-  font-family: 'Orbitron', sans-serif;
+  font-family: 'Cormorant Garamond', Georgia, serif;
   font-size: 1.75rem;
   margin-bottom: 8px;
   background: linear-gradient(90deg, #fff, var(--accent));
@@ -310,7 +310,7 @@ body {
 }
 
 .product-price {
-  font-family: 'Orbitron', sans-serif;
+  font-family: 'Cormorant Garamond', Georgia, serif;
   font-size: 1.3rem;
   font-weight: 700;
   color: #fff;
@@ -348,7 +348,7 @@ body {
 
 .login-card h2 {
   margin-bottom: 8px;
-  font-family: 'Orbitron', sans-serif;
+  font-family: 'Cormorant Garamond', Georgia, serif;
 }
 
 .login-card p {
@@ -392,7 +392,7 @@ body {
 }
 
 .admin-header h2 {
-  font-family: 'Orbitron', sans-serif;
+  font-family: 'Cormorant Garamond', Georgia, serif;
 }
 
 .stats-row {
@@ -408,7 +408,7 @@ body {
 }
 
 .stat-value {
-  font-family: 'Orbitron', sans-serif;
+  font-family: 'Cormorant Garamond', Georgia, serif;
   font-size: 2rem;
   font-weight: 700;
   color: var(--accent);
@@ -434,7 +434,7 @@ body {
 
 .product-form-wrap h3 {
   margin-bottom: 20px;
-  font-family: 'Orbitron', sans-serif;
+  font-family: 'Cormorant Garamond', Georgia, serif;
 }
 
 .form-row {
@@ -764,7 +764,7 @@ body {
 
 
 /* Admin TON settings */
-.admin-settings h3 { font-family: 'Orbitron', sans-serif; }
+.admin-settings h3 { font-family: 'Cormorant Garamond', Georgia, serif; }
 .admin-settings input {
   width: 100%;
   padding: 10px 14px;
@@ -853,7 +853,7 @@ body {
 
 .account-header-row h2 {
   margin-bottom: 5px !important;
-  font-family: 'Orbitron', sans-serif;
+  font-family: 'Cormorant Garamond', Georgia, serif;
   font-size: clamp(1.2rem, 2vw, 1.55rem);
 }
 
@@ -975,7 +975,7 @@ body {
 
 .account-panel-heading h3 {
   margin: 0 0 6px;
-  font-family: 'Orbitron', sans-serif;
+  font-family: 'Cormorant Garamond', Georgia, serif;
   font-size: 1.08rem;
 }
 
@@ -1057,7 +1057,7 @@ body {
 .account-main #accountPasswordChangeBox > strong {
   display: block;
   margin-bottom: 7px;
-  font-family: 'Orbitron', sans-serif;
+  font-family: 'Cormorant Garamond', Georgia, serif;
   font-size: 1rem;
 }
 
@@ -1079,7 +1079,7 @@ body {
 
 .account-main #accountOrdersPanel > h3 {
   margin: 0 0 14px !important;
-  font-family: 'Orbitron', sans-serif;
+  font-family: 'Cormorant Garamond', Georgia, serif;
   font-size: 1.08rem;
 }
 
@@ -1170,4 +1170,274 @@ body {
     min-height: 82px;
     padding: 13px;
   }
+}
+
+
+/* ===== BERSERK MARKET — WINTER EDITORIAL REDESIGN ===== */
+:root {
+  --bg-dark: #080a0e;
+  --card-bg: rgba(13, 17, 23, .82);
+  --accent: #b6c4d2;
+  --accent-hover: #e2eaf1;
+  --text: #edf2f6;
+  --text-muted: #9aa8b5;
+  --border: rgba(190, 207, 222, .16);
+  --success: #69c69a;
+  --radius: 14px;
+  --shadow: 0 18px 55px rgba(0, 0, 0, .38);
+  /* Set to url("assets/berserk-winter-bg.webp") once the approved image is supplied. */
+  --winter-art: none;
+}
+html { scroll-behavior: smooth; }
+body {
+  font-family: 'Manrope', system-ui, sans-serif;
+  color: var(--text);
+  background: #080a0e;
+  letter-spacing: -.012em;
+}
+.bg-wrapper {
+  z-index: 0;
+  background-color: #080a0e;
+  background-image:
+    linear-gradient(180deg, rgba(5,8,12,.34) 0%, rgba(5,8,12,.70) 34%, rgba(5,8,12,.94) 72%, #080a0e 100%),
+    linear-gradient(90deg, rgba(5,8,12,.68), rgba(5,8,12,.10) 48%, rgba(5,8,12,.48)),
+    var(--winter-art),
+    radial-gradient(ellipse at 50% 12%, #344453 0%, #17222d 35%, #080a0e 78%);
+  background-size: cover;
+  background-position: center top;
+  background-repeat: no-repeat;
+}
+.bg-video, .bg-particles { display: none !important; }
+.header {
+  position: sticky;
+  top: 0;
+  background: rgba(7,10,14,.82) !important;
+  border-bottom: 1px solid rgba(190,207,222,.12) !important;
+  backdrop-filter: blur(18px) saturate(125%) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(125%) !important;
+}
+.header-inner { min-height: 72px; height: auto; }
+.logo {
+  font-family: 'Manrope', sans-serif;
+  font-size: .92rem;
+  font-weight: 800;
+  letter-spacing: .16em;
+}
+.logo-icon { color: #d3dee8; font-size: 1.35rem; }
+.logo-text span { color: #9eafbf; }
+.nav { gap: 5px; }
+.nav-link {
+  padding: 9px 13px;
+  border-radius: 999px;
+  background: transparent;
+  border-color: transparent;
+  color: #c1ccd6;
+  font-size: .82rem;
+}
+.nav-link:hover, .nav-link.active {
+  background: rgba(190,207,222,.11);
+  border-color: rgba(190,207,222,.22);
+  color: #fff;
+}
+.search-box input {
+  width: 210px;
+  min-height: 38px;
+  border-radius: 999px;
+  background: rgba(255,255,255,.055);
+  border-color: rgba(190,207,222,.18);
+}
+.main { z-index: 1; }
+.page { padding: 0 0 76px; }
+#page-home .container { max-width: 1280px; }
+.hero {
+  position: relative;
+  min-height: clamp(300px, 42vw, 520px);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: flex-start;
+  text-align: left;
+  margin: 0 0 38px;
+  padding: clamp(40px, 8vw, 104px) clamp(4px, 3vw, 38px) 28px;
+  pointer-events: auto;
+}
+.hero::before {
+  content: "DIGITAL GOODS  /  EST. MMXX";
+  display: block;
+  margin-bottom: 15px;
+  color: #b4c3d0;
+  font: 700 .68rem/1 'Manrope', sans-serif;
+  letter-spacing: .22em;
+}
+.hero h1 {
+  max-width: 780px;
+  margin: 0 0 12px;
+  font: 600 clamp(2.6rem, 6vw, 5.2rem)/.98 'Cormorant Garamond', Georgia, serif;
+  letter-spacing: -.035em;
+  text-transform: uppercase;
+  background: none;
+  color: #f1f5f8;
+  -webkit-text-fill-color: currentColor;
+  text-shadow: 0 8px 36px rgba(0,0,0,.7);
+  opacity: 1;
+}
+.hero p {
+  max-width: 510px;
+  color: rgba(225,234,241,.76);
+  font-size: .94rem;
+  line-height: 1.7;
+}
+.filters {
+  justify-content: flex-start;
+  gap: 8px;
+  margin: 0 0 22px;
+  padding: 0 clamp(4px, 3vw, 38px) 12px;
+}
+.filter-btn {
+  padding: 8px 15px;
+  border-radius: 999px;
+  background: rgba(13,18,24,.76);
+  border-color: rgba(190,207,222,.17);
+  color: #b5c1cb;
+  font-size: .8rem;
+}
+.filter-btn:hover, .filter-btn.active {
+  background: #d7e0e8;
+  border-color: #d7e0e8;
+  color: #101820;
+}
+.products-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 265px), 1fr));
+  gap: 18px;
+  padding: 0 clamp(4px, 3vw, 38px);
+}
+.product-card {
+  width: auto;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid rgba(190,207,222,.14);
+  border-radius: 15px;
+  background: linear-gradient(155deg, rgba(24,32,41,.93), rgba(10,14,19,.94));
+  box-shadow: 0 12px 34px rgba(0,0,0,.22);
+  transition: transform .22s ease, border-color .22s ease, box-shadow .22s ease;
+}
+.product-card:hover {
+  transform: translateY(-4px);
+  border-color: rgba(196,214,229,.36);
+  box-shadow: 0 20px 46px rgba(0,0,0,.34);
+}
+.product-image {
+  min-height: 190px;
+  background: linear-gradient(145deg, #263542, #10171e);
+}
+.product-image img { transition: transform .45s ease; }
+.product-card:hover .product-image img { transform: scale(1.035); }
+.product-body { padding: 18px 19px 20px; }
+.product-category {
+  color: #aab9c7;
+  font-size: .68rem;
+  font-weight: 800;
+  letter-spacing: .13em;
+  text-transform: uppercase;
+}
+.product-title {
+  color: #f0f4f7;
+  font: 600 1.35rem/1.12 'Cormorant Garamond', Georgia, serif;
+  letter-spacing: -.01em;
+}
+.product-price {
+  color: #e4ebf1;
+  font: 700 1rem/1.4 'Manrope', sans-serif;
+}
+.product-price span { color: #aebdca; }
+.glass, .login-card, .modal-content {
+  background: rgba(12,16,22,.92);
+  border: 1px solid rgba(190,207,222,.17);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+h1, h2, h3, .login-card h2, .admin-header h2, .product-form-wrap h3,
+.admin-settings h3, .account-header-row h2, .account-panel-heading h3,
+.account-main #accountDepositsBox h3, .account-main #accountOrdersPanel > h3 {
+  font-family: 'Cormorant Garamond', Georgia, serif !important;
+  letter-spacing: -.015em;
+}
+input, select, textarea, button { font-family: 'Manrope', system-ui, sans-serif; }
+input, select, textarea {
+  accent-color: #b6c4d2;
+}
+.btn {
+  border-radius: 999px;
+  font-size: .84rem;
+  letter-spacing: .01em;
+}
+.btn-primary {
+  background: #d5dfe7;
+  color: #111922;
+}
+.btn-primary:hover { background: #f0f4f7; }
+.btn-outline {
+  border-color: rgba(190,207,222,.22);
+  color: #dce5ec;
+}
+.btn-outline:hover {
+  background: rgba(190,207,222,.10);
+  border-color: rgba(190,207,222,.42);
+}
+.account-dashboard, .account-sidebar, .account-shortcut,
+.account-main #accountDepositsBox, .account-main #accountProfileBox,
+.account-main #accountEmailSettingsBox, .account-main #accountPasswordChangeBox {
+  border-color: rgba(190,207,222,.16);
+}
+.account-sidebar { background: rgba(8,12,17,.88); }
+.account-nav-button.active {
+  border-color: rgba(190,207,222,.25);
+  background: rgba(190,207,222,.12);
+}
+.account-nav-button.active .account-nav-icon,
+.account-shortcut-icon {
+  background: rgba(190,207,222,.12);
+  color: #d8e2ea;
+}
+.account-shortcut:hover {
+  border-color: rgba(190,207,222,.35);
+  background: rgba(190,207,222,.07);
+}
+.admin-table th { background: rgba(190,207,222,.07); }
+.admin-table tr:hover td { background: rgba(190,207,222,.045); }
+.modal { background: rgba(2,5,8,.82); backdrop-filter: blur(9px); }
+.modal-content { border-radius: 18px; }
+.toast { border-radius: 12px; }
+:focus-visible {
+  outline: 2px solid #d5e0e8;
+  outline-offset: 3px;
+}
+@media (max-width: 900px) {
+  .header-inner { flex-wrap: wrap; padding: 10px 0; gap: 10px; }
+  .header-right { width: 100%; justify-content: space-between; flex-wrap: wrap; }
+  .search-box { flex: 1 1 180px; }
+  .search-box input { width: 100%; }
+  .nav { flex-wrap: wrap; }
+}
+@media (max-width: 600px) {
+  .header-inner { align-items: flex-start; }
+  .logo { padding-top: 5px; }
+  .header-right { gap: 9px; }
+  .nav { width: 100%; justify-content: space-between; }
+  .nav-link { padding: 8px 10px; font-size: .76rem; }
+  .page { padding-bottom: 48px; }
+  .hero { min-height: 340px; padding: 60px 4px 24px; margin-bottom: 26px; }
+  .hero h1 { font-size: clamp(2.45rem, 12vw, 3.5rem); }
+  .hero p { max-width: 95%; font-size: .84rem; }
+  .filters { padding-left: 4px; padding-right: 4px; overflow-x: auto; flex-wrap: nowrap; justify-content: flex-start; }
+  .filter-btn { flex: 0 0 auto; }
+  .products-grid { padding: 0 4px; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .product-image { min-height: 132px; }
+  .product-body { padding: 12px; }
+  .product-title { font-size: 1.12rem; }
+  .product-price { font-size: .9rem; }
+}
+@media (max-width: 380px) {
+  .products-grid { grid-template-columns: minmax(0, 1fr); }
 }
