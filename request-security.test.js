@@ -1,7 +1,14 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { parseSafeJsonObject, parseSafeFormBody, createBoundedRateLimiter, normalizeImageSource } = require('./request-security');
+const { validateDeclaredContentLength, parseSafeJsonObject, parseSafeFormBody, createBoundedRateLimiter, normalizeImageSource } = require('./request-security');
+
+test('Content-Length parser accepts bounded decimal lengths and rejects malformed or oversized values', () => {
+  assert.equal(validateDeclaredContentLength(undefined, 100), null);
+  assert.equal(validateDeclaredContentLength('42', 100), 42);
+  for (const raw of ['-1', '1.5', '1e2', 'abc', '']) assert.throws(() => validateDeclaredContentLength(raw, 100), { status: 400 });
+  assert.throws(() => validateDeclaredContentLength('101', 100), { status: 413 });
+});
 
 test('safe JSON parser accepts plain object payloads', () => {
   assert.deepEqual(parseSafeJsonObject(Buffer.from('{"account":{"enabled":true},"items":[1,2]}')), { account: { enabled: true }, items: [1, 2] });

@@ -9,7 +9,7 @@ const { generateRegistrationOptions, verifyRegistrationResponse, generateAuthent
 const nodemailer = require('nodemailer');
 const { normalizeTonApiTrace, verifyNativeGramTrace, verifyJettonNotificationTrace, decodeTonStackAddress, verifySolanaTransaction, verifyEvmTransaction, verifyTronTransaction, tronBase58ToHex } = require('./ton-raw-deposit-verifier');
 const { canonicalBalanceAtomic, randomIncrementAtomic, normalizeDecimalInput } = require('./deposit-accounting');
-const { parseSafeJsonObject, parseSafeFormBody, createBoundedRateLimiter, normalizeImageSource } = require('./request-security');
+const { validateDeclaredContentLength, parseSafeJsonObject, parseSafeFormBody, createBoundedRateLimiter, normalizeImageSource } = require('./request-security');
 
 // Tiny .env reader (no extra runtime dependencies required).
 const ENV_PATH = path.join(__dirname, '.env');
@@ -499,14 +499,7 @@ function sendJson(res, status, payload, headers = {}) {
   res.end(body);
 }
 function validateIncomingBodyHeaders(req, maxBytes) {
-  const rawLength = req.headers['content-length'];
-  if (rawLength !== undefined) {
-    const lengthText = String(rawLength);
-    if (!/^\\d+$/.test(lengthText)) throw Object.assign(new Error('Некорректный Content-Length'), { status: 400 });
-    const length = Number(lengthText);
-    if (!Number.isSafeInteger(length) || length < 0) throw Object.assign(new Error('Некорректный Content-Length'), { status: 400 });
-    if (length > maxBytes) throw Object.assign(new Error('Слишком большой запрос'), { status: 413 });
-  }
+  validateDeclaredContentLength(req.headers['content-length'], maxBytes);
   const encoding = String(req.headers['content-encoding'] || 'identity').trim().toLowerCase();
   if (encoding && encoding !== 'identity') throw Object.assign(new Error('Сжатое тело запроса не поддерживается.'), { status: 415 });
 }

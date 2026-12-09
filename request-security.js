@@ -8,6 +8,16 @@ function clientError(message, status = 400) {
   return Object.assign(new Error(message), { status });
 }
 
+function validateDeclaredContentLength(rawLength, maxBytes) {
+  if (rawLength === undefined) return null;
+  const lengthText = String(rawLength);
+  if (!/^[0-9]+$/.test(lengthText)) throw clientError('Некорректный Content-Length');
+  const length = Number(lengthText);
+  if (!Number.isSafeInteger(length) || length < 0) throw clientError('Некорректный Content-Length');
+  if (length > maxBytes) throw clientError('Слишком большой запрос', 413);
+  return length;
+}
+
 function parseSafeJsonObject(input) {
   let value;
   try {
@@ -114,4 +124,4 @@ function normalizeImageSource(input, maxLength = 2_500_000) {
   return image;
 }
 
-module.exports = { parseSafeJsonObject, parseSafeFormBody, createBoundedRateLimiter, normalizeImageSource };
+module.exports = { validateDeclaredContentLength, parseSafeJsonObject, parseSafeFormBody, createBoundedRateLimiter, normalizeImageSource };
