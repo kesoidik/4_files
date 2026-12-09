@@ -29,9 +29,21 @@ test('deposit and admin endpoints remain wired to the frontend', () => {
   assert.ok(app.includes('const ownOrders = orders;'), 'order history must use server-scoped user_id results');
   assert.ok(server.includes('CREATE UNIQUE INDEX IF NOT EXISTS idx_deposit_payment_amount_unique'), 'deposit amount index must be idempotent');
   assert.ok(server.includes('users_primary_email_not_backup_insert'), 'primary and backup emails must not overlap');
-  assert.ok(server.includes('Buffer.concat(chunks).toString(\'utf8\')'), 'request readers must decode complete UTF-8 buffers');
+  assert.ok(server.includes('parseSafeJsonObject(Buffer.concat(chunks))') && server.includes('parseSafeFormBody(Buffer.concat(chunks))'), 'request readers must decode complete UTF-8 buffers through safe parsers');
   assert.ok(server.includes('BEGIN IMMEDIATE'), 'deposit allocation must be serialized');
   assert.match(app, /data-deposit-verify/);
+});
+
+test('request security guardrails are wired into the HTTP and API entry points', () => {
+  const server = read('server.js');
+  const requestSecurity = read('request-security.js');
+  assert.ok(server.includes("checkRateLimit(req, 'http-global', 3_000, 60_000)"), 'missing global HTTP rate limit');
+  assert.ok(server.includes("checkRateLimit(req, 'api-global', 900, 60_000)"), 'missing API-wide rate limit');
+  assert.ok(server.includes('MAX_IN_FLIGHT_REQUESTS = 200'), 'missing in-flight request cap');
+  assert.ok(server.includes('API_MAX_BODY_BYTES = 3 * 1024 * 1024'), 'missing API body size cap');
+  assert.ok(server.includes('server.requestTimeout = 30_000'), 'missing bounded request timeout');
+  assert.ok(server.includes('normalizeImageSource(raw.image)'), 'product images must use scheme validation');
+  assert.ok(requestSecurity.includes('FORBIDDEN_KEYS'), 'JSON parser must reject prototype-pollution keys');
 });
 
 test('native deposit wallets are validated with their recipient address for every supported network', () => {
