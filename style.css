@@ -1186,7 +1186,7 @@ body {
   --radius: 14px;
   --shadow: 0 18px 55px rgba(0, 0, 0, .38);
   /* Local-only personal-use wallpaper; keep the image out of the public repository. */
-  --winter-art: url("assets/berserk-winter-bg.jpg");
+  --winter-art: url("assets/berserk-winter-bg.png");
 }
 html { scroll-behavior: smooth; }
 body {
