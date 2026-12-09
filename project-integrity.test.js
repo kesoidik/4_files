@@ -138,3 +138,16 @@ test('2FA fields and passkey recovery request a code only when 2FA is enabled', 
   assert.ok(!server.includes('Для безопасного восстановления сначала должна быть включена двухфакторная аутентификация'),
     'passkey recovery must remain available when TOTP is disabled');
 });
+
+test('admin deposit filters bind request input through SQL parameters', () => {
+  const server = read('server.js');
+  const start = server.indexOf("if (pathname === '/api/admin/deposits' && method === 'GET') {");
+  const end = server.indexOf("if (pathname === '/api/admin/audit' && method === 'GET') {", start);
+  assert.ok(start >= 0 && end > start, 'admin deposit query block must exist');
+  const block = server.slice(start, end);
+  assert.ok(block.includes("clauses.push('d.created_at>=?'); params.push(from);"), 'date filter must bind its value');
+  assert.ok(block.includes("clauses.push('d.created_at<?'); params.push(to);"), 'end-date filter must bind its value');
+  assert.ok(block.includes("['successful','processing','rejected'].includes(x)"), 'deposit state filters must be allow-listed');
+  assert.ok(block.includes('DEPOSIT_NETWORKS.includes(x)'), 'network filters must be allow-listed');
+  assert.ok(block.includes('.all(...params, limit)'), 'query values must be passed as prepared-statement parameters');
+});

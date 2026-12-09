@@ -103,8 +103,11 @@ test('per-client concurrency limiter enforces per-key and global bounds and rele
   a1();
   a1();
   assert.equal(limiter.activeTotal, 2, 'release is idempotent');
-  assert.equal(typeof limiter.acquire('ip-a'), 'function');
+  const a3 = limiter.acquire('ip-a');
+  assert.equal(typeof a3, 'function');
   a2();
   b1();
-  assert.equal(limiter.activeTotal, 1);
+  a3();
+  assert.equal(limiter.activeTotal, 0);
+  assert.equal(limiter.keyCount, 0);
 });
