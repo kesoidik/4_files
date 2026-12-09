@@ -8,11 +8,11 @@
   },
   "scripts": {
     "start": "node server.js",
-    "test": "node --test ton-raw-deposit-verifier.test.js deposit-accounting.test.js project-integrity.test.js"
+    "test": "node --test ton-raw-deposit-verifier.test.js deposit-accounting.test.js project-integrity.test.js request-security.test.js"
   },
   "dependencies": {
     "@simplewebauthn/server": "14.1.0",
     "@ton/core": "0.63.1",
-    "nodemailer": "7.0.10"
+    "nodemailer": "10.6.5"
   }
 }
