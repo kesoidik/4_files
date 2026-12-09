@@ -109,6 +109,71 @@ function createBoundedRateLimiter({ maxEntries = 5_000, cleanupEvery = 128 } = {
   return Object.freeze({ consume, get size() { return buckets.size; } });
 }
 
+function normalizeSafeLink(input, maxLength = 500) {
+  const value = typeof input === 'string' ? input.trim() : '';
+  if (!value || value.length > maxLength || /[\u0000-\u001f\u007f]/.test(value)) {
+    throw clientError('Недопустимый адрес ссылки');
+  }
+
+  let parsed;
+  try { parsed = new URL(value); }
+  catch { throw clientError('Некорректный адрес ссылки'); }
+
+  if (!['https:', 'http:', 'mailto:', 'tel:'].includes(parsed.protocol)) {
+    throw clientError('Недопустимый протокол ссылки');
+  }
+  if (['https:', 'http:'].includes(parsed.protocol)) {
+    if (!parsed.hostname || parsed.username || parsed.password) {
+      throw clientError('Недопустимый HTTP-адрес ссылки');
+    }
+  } else if (parsed.protocol === 'mailto:') {
+    if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(parsed.pathname)) {
+      throw clientError('Некорректный адрес электронной почты в ссылке');
+    }
+  } else {
+    let phone;
+    try { phone = decodeURIComponent(parsed.pathname); }
+    catch { throw clientError('Некорректный телефон в ссылке'); }
+    if (!/^\+?[0-9(). -]{3,30}$/.test(phone)) {
+      throw clientError('Некорректный телефон в ссылке');
+    }
+  }
+  return value;
+}
+
+function createBoundedConcurrencyLimiter({ maxTotal = 200, maxPerKey = 32 } = {}) {
+  if (!Number.isSafeInteger(maxTotal) || maxTotal < 1 ||
+      !Number.isSafeInteger(maxPerKey) || maxPerKey < 1 || maxPerKey > maxTotal) {
+    throw new TypeError('Invalid concurrency limiter bounds');
+  }
+  const activeByKey = new Map();
+  let activeTotal = 0;
+
+  function acquire(key) {
+    const normalizedKey = String(key == null || key === '' ? 'unknown' : key);
+    const activeForKey = activeByKey.get(normalizedKey) || 0;
+    if (activeTotal >= maxTotal || activeForKey >= maxPerKey) return null;
+
+    activeByKey.set(normalizedKey, activeForKey + 1);
+    activeTotal++;
+    let released = false;
+    return function release() {
+      if (released) return;
+      released = true;
+      activeTotal = Math.max(0, activeTotal - 1);
+      const current = activeByKey.get(normalizedKey) || 0;
+      if (current <= 1) activeByKey.delete(normalizedKey);
+      else activeByKey.set(normalizedKey, current - 1);
+    };
+  }
+
+  return Object.freeze({
+    acquire,
+    get activeTotal() { return activeTotal; },
+    get keyCount() { return activeByKey.size; }
+  });
+}
+
 function normalizeImageSource(input, maxLength = 2_500_000) {
   const image = typeof input === 'string' ? input.trim() : '';
   if (!image) return '';
@@ -124,4 +189,4 @@ function normalizeImageSource(input, maxLength = 2_500_000) {
   return image;
 }
 
-module.exports = { validateDeclaredContentLength, parseSafeJsonObject, parseSafeFormBody, createBoundedRateLimiter, normalizeImageSource };
+module.exports = { validateDeclaredContentLength, parseSafeJsonObject, parseSafeFormBody, createBoundedRateLimiter, createBoundedConcurrencyLimiter, normalizeSafeLink, normalizeImageSource };

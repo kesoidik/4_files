@@ -37,13 +37,19 @@ test('deposit and admin endpoints remain wired to the frontend', () => {
 test('request security guardrails are wired into the HTTP and API entry points', () => {
   const server = read('server.js');
   const requestSecurity = read('request-security.js');
-  assert.ok(server.includes("checkRateLimit(req, 'http-global', 3_000, 60_000)"), 'missing global HTTP rate limit');
-  assert.ok(server.includes("checkRateLimit(req, 'api-global', 900, 60_000)"), 'missing API-wide rate limit');
-  assert.ok(server.includes('MAX_IN_FLIGHT_REQUESTS = 200'), 'missing in-flight request cap');
+  assert.ok(server.includes("checkRateLimit(req, 'http-global', 1_200, 60_000)"), 'missing per-IP global HTTP rate limit');
+  assert.ok(server.includes("checkRateLimit(req, 'api-global', 300, 60_000)"), 'missing per-IP API-wide rate limit');
+  assert.ok(server.includes('MAX_IN_FLIGHT_REQUESTS = 200'), 'missing global in-flight request cap');
+  assert.ok(server.includes('MAX_IN_FLIGHT_PER_IP = 32'), 'missing per-IP concurrency cap');
+  assert.ok(server.includes('createBoundedConcurrencyLimiter'), 'missing bounded per-IP concurrency limiter');
+  assert.ok(server.includes('server.maxConnections = 500'), 'missing HTTP connection cap');
   assert.ok(server.includes('API_MAX_BODY_BYTES = 3 * 1024 * 1024'), 'missing API body size cap');
   assert.ok(server.includes('server.requestTimeout = 30_000'), 'missing bounded request timeout');
   assert.ok(server.includes('normalizeImageSource(raw.image)'), 'product images must use scheme validation');
   assert.ok(requestSecurity.includes('FORBIDDEN_KEYS'), 'JSON parser must reject prototype-pollution keys');
+  assert.ok(requestSecurity.includes('normalizeSafeLink'), 'contact links must use an explicit URL scheme allow-list');
+  assert.ok(server.includes("return cleanContactLinks(JSON.parse(raw || '[]'));"), 'legacy contact links must be revalidated when read');
+  assert.ok(server.includes("if (['stars', 'premium', 'usdt'].includes(raw.special)) product.special = raw.special;"), 'product writes must use an explicit property allow-list');
 });
 
 test('native deposit wallets are validated with their recipient address for every supported network', () => {

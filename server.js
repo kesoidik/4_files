@@ -9,7 +9,7 @@ const { generateRegistrationOptions, verifyRegistrationResponse, generateAuthent
 const nodemailer = require('nodemailer');
 const { normalizeTonApiTrace, verifyNativeGramTrace, verifyJettonNotificationTrace, decodeTonStackAddress, verifySolanaTransaction, verifyEvmTransaction, verifyTronTransaction, tronBase58ToHex } = require('./ton-raw-deposit-verifier');
 const { canonicalBalanceAtomic, randomIncrementAtomic, normalizeDecimalInput } = require('./deposit-accounting');
-const { validateDeclaredContentLength, parseSafeJsonObject, parseSafeFormBody, createBoundedRateLimiter, normalizeImageSource } = require('./request-security');
+const { validateDeclaredContentLength, parseSafeJsonObject, parseSafeFormBody, createBoundedRateLimiter, createBoundedConcurrencyLimiter, normalizeSafeLink, normalizeImageSource } = require('./request-security');
 
 // Tiny .env reader (no extra runtime dependencies required).
 const ENV_PATH = path.join(__dirname, '.env');
@@ -1036,6 +1036,9 @@ function cleanProduct(raw, id) {
   }
   const networks = [...new Set((Array.isArray(raw.networks) ? raw.networks : []).filter(n => NETWORKS.includes(n)))];
   const priceTon = raw.priceTon == null || raw.priceTon === '' ? null : Number(raw.priceTon);
+  if (priceTon !== null && (!Number.isFinite(priceTon) || priceTon < 0)) {
+    throw Object.assign(new Error('Некорректная цена в GRAM'), { status: 400 });
+  }
   if (raw.special === 'usdt' && category !== 'crypto') throw Object.assign(new Error('Объявление обмена USDT должно оставаться в категории «Крипто»'), { status: 400 });
   if (category === 'crypto' && networks.length === 0) throw Object.assign(new Error('Для крипто-объявления выберите хотя бы одну сеть'), { status: 400 });
   if (category === 'crypto' && raw.special !== 'usdt' && !(priceTon > 0)) throw Object.assign(new Error('Укажите цену в GRAM больше нуля'), { status: 400 });
@@ -1047,7 +1050,20 @@ function cleanProduct(raw, id) {
     exchangeConfig = { exchangeEnabled: raw.exchangeEnabled !== false, exchangeMinUsd, exchangeBaseTon, exchangeRateTon };
   }
   const image = normalizeImageSource(raw.image);
-  return { ...raw, ...exchangeConfig, id, title, price, priceTon, category, networks: category === 'crypto' ? networks : [], active: raw.active !== false, description: String(raw.description || '').slice(0, 4000), image };
+  const product = {
+    id,
+    title,
+    price,
+    priceTon,
+    category,
+    networks: category === 'crypto' ? networks : [],
+    active: raw.active !== false,
+    description: String(raw.description || '').slice(0, 4000),
+    image
+  };
+  if (['stars', 'premium', 'usdt'].includes(raw.special)) product.special = raw.special;
+  if (raw.special === 'usdt') Object.assign(product, exchangeConfig);
+  return product;
 }
 function getProduct(id) {
   const row = db.prepare('SELECT data FROM products WHERE id=?').get(Number(id));
@@ -1780,7 +1796,7 @@ function orderBelongsTo(orderId, user, guestHash = '') {
 }
 function getContactLinks() {
   const raw = db.prepare('SELECT value FROM settings WHERE key=?').get('contactLinks')?.value;
-  try { return Array.isArray(JSON.parse(raw || '[]')) ? JSON.parse(raw || '[]') : []; }
+  try { return cleanContactLinks(JSON.parse(raw || '[]')); }
   catch { return []; }
 }
 function cleanContactLinks(raw) {
@@ -1789,16 +1805,11 @@ function cleanContactLinks(raw) {
   const result = [];
   for (const item of raw) {
     const label = String(item?.label || '').trim().slice(0, 40);
-    const urlValue = String(item?.url || '').trim().slice(0, 500);
-    if (!label || !urlValue) continue;
-    let parsed;
-    try { parsed = new URL(urlValue); } catch { throw Object.assign(new Error(`Некорректная ссылка: ${label}`), { status: 400 }); }
-    if (!['https:', 'http:', 'mailto:', 'tel:'].includes(parsed.protocol)) {
-      throw Object.assign(new Error(`Недопустимый протокол ссылки: ${label}`), { status: 400 });
-    }
-    if (['https:', 'http:'].includes(parsed.protocol) && !parsed.hostname) {
-      throw Object.assign(new Error(`В ссылке «${label}» отсутствует домен`), { status: 400 });
-    }
+    const rawUrl = String(item?.url || '').trim();
+    if (!label || !rawUrl) continue;
+    let urlValue;
+    try { urlValue = normalizeSafeLink(rawUrl, 500); }
+    catch { throw Object.assign(new Error('Недопустимая ссылка: ' + label), { status: 400 }); }
     result.push({ label, url: urlValue });
   }
   return result;
@@ -1873,7 +1884,7 @@ async function verifyTonOrder(order) {
 async function routeApi(req, res, url) {
   const method = req.method || 'GET';
   const pathname = url.pathname;
-  checkRateLimit(req, 'api-global', 900, 60_000);
+  checkRateLimit(req, 'api-global', 300, 60_000);
   validateIncomingBodyHeaders(req, API_MAX_BODY_BYTES);
   const user = getUser(req);
 
@@ -3427,7 +3438,11 @@ function serveStatic(req, res, url) {
   });
 }
 const MAX_IN_FLIGHT_REQUESTS = 200;
-let inFlightRequests = 0;
+const MAX_IN_FLIGHT_PER_IP = 32;
+const requestConcurrencyLimiter = createBoundedConcurrencyLimiter({
+  maxTotal: MAX_IN_FLIGHT_REQUESTS,
+  maxPerKey: MAX_IN_FLIGHT_PER_IP
+});
 const server = http.createServer(async (req, res) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
@@ -3435,23 +3450,17 @@ const server = http.createServer(async (req, res) => {
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
   res.setHeader('Content-Security-Policy-Report-Only', "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src 'self' https: wss:; font-src 'self' data: https:; require-trusted-types-for 'script'");
 
-  if (inFlightRequests >= MAX_IN_FLIGHT_REQUESTS) {
+  const releaseRequestSlot = requestConcurrencyLimiter.acquire(getRateLimitClientIp(req));
+  if (!releaseRequestSlot) {
     res.writeHead(503, {
       'Content-Type': 'application/json; charset=utf-8',
       'Cache-Control': 'no-store',
       'Retry-After': '1',
       'Connection': 'close'
     });
-    res.end(JSON.stringify({ error: 'Сервер временно занят. Повторите запрос.' }));
+    res.end(JSON.stringify({ error: 'Слишком много одновременных запросов. Повторите позже.' }));
     return;
   }
-  inFlightRequests++;
-  let released = false;
-  const releaseRequestSlot = () => {
-    if (released) return;
-    released = true;
-    inFlightRequests = Math.max(0, inFlightRequests - 1);
-  };
   res.once('finish', releaseRequestSlot);
   res.once('close', releaseRequestSlot);
 
@@ -3466,7 +3475,7 @@ const server = http.createServer(async (req, res) => {
   if (productionMode && secureRequest) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
   try {
     if (String(req.url || '').length > 4096) throw Object.assign(new Error('Слишком длинный URL запроса'), { status: 414 });
-    checkRateLimit(req, 'http-global', 3_000, 60_000);
+    checkRateLimit(req, 'http-global', 1_200, 60_000);
     const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
     if (url.pathname.startsWith('/api/')) await routeApi(req, res, url);
     else serveStatic(req, res, url);
@@ -3483,6 +3492,7 @@ server.requestTimeout = 30_000;
 server.timeout = 60_000;
 server.keepAliveTimeout = 5_000;
 server.maxHeadersCount = 50;
+server.maxConnections = 500;
 
 server.listen(PORT, HOST, () => {
   console.log(`Berserk Market работает: http://localhost:${PORT}`);

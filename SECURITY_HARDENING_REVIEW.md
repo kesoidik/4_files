@@ -1,56 +1,44 @@
 # Berserk Market — security hardening review
 
 Branch: `security-hardening`  
-Review scope: the current `main` snapshot of `server.js`, `app.js`, `index.html`, and `package.json`.
+Scope: the current server and browser sources, request parsing, database access patterns, and application-level resource limits.
 
-## Important repository completeness blocker
+## SQL injection
 
-The current repository root contains only:
+- The inspected request-driven database reads and writes use `db.prepare(...)` with bound parameters.
+- The admin-deposits query builds SQL clauses only from fixed source-code fragments; user-supplied values are passed through `?` placeholders. State and network filters are allow-listed before use.
+- The only dynamic DDL fragments inspected are additive migrations whose column names and definitions come from source-code constant arrays, not request data.
+- No direct SQL-injection path was identified in the inspected code. This is a scoped code review, not a guarantee against future unsafe queries.
 
-- `server.js`
-- `app.js`
-- `index.html`
-- `package.json`
+## HTML, URL, and object injection
 
-However, `server.js` imports two local modules:
+- JSON parsing rejects `__proto__`, `prototype`, and `constructor` keys recursively, and bounds object depth and node count.
+- Contact URLs pass an explicit allow-list (`https`, `http`, `mailto`, `tel`), reject control characters and credential-bearing web URLs, and are revalidated when read from the database. This also protects against unsafe legacy values already stored in settings.
+- Product updates persist only intended product fields rather than spreading arbitrary request properties into the stored product object.
+- Product image values remain constrained to approved raster data URLs or HTTP(S) URLs without embedded credentials. Frontend rendering still needs contextual output encoding; server-side input checks do not replace HTML escaping.
+- Content Security Policy remains in report-only mode. Inline event handlers and other legacy inline behavior need a dedicated frontend migration before a strict enforcing policy can safely be enabled.
 
-- `./ton-raw-deposit-verifier`
-- `./deposit-accounting`
+## Request and resource-exhaustion controls
 
-Those source files are not present in the repository snapshot. The test files referenced by `npm test` are also absent from the root listing. Therefore a clean checkout of this repository cannot currently be treated as a reproducible, testable application. Do not deploy a security patch against this incomplete snapshot until the missing project files are added and the exact deployed revision is confirmed.
+Application-level limits on this branch include:
 
-## Findings from the inspected source
+- Per-client HTTP rate limit: 1,200 requests per minute.
+- Per-client API rate limit: 300 requests per minute, in addition to stricter route-specific limits.
+- Concurrent request cap: 200 total and 32 per client IP.
+- HTTP connection cap: 500 connections.
+- API JSON body cap: 3 MiB, with smaller limits on most mutation routes.
+- Bounded JSON complexity, declared content-length validation, rejected compressed request bodies, bounded in-memory rate-limit state, and Node HTTP header/request/socket timeouts.
 
-### 1. SQL injection
+IP attribution trusts forwarded client-IP headers only when the direct peer is listed in `TRUSTED_PROXY_IPS`. Behind a reverse proxy, configure that list carefully; do not trust arbitrary forwarded headers.
 
-- The inspected database operations predominantly use `db.prepare(...)` with bound parameters.
-- The dynamic filters in the admin-deposits query build SQL fragments from fixed column/operator strings and allow-listed status/network values; user-supplied values are passed as bound parameters.
-- The inspected dynamic SQL does not show direct interpolation of request values into SQL syntax.
-- This is a positive finding for the inspected code, not a guarantee that every query or future change is injection-proof. Continue requiring prepared statements and allow-lists for identifiers, sort directions, and SQL fragments.
+## DDoS boundary
 
-### 2. HTML/DOM injection and unsafe URL schemes
+These application controls can reduce abusive request rates and concurrent work reaching the Node process. They do **not** prevent volumetric network-layer DDoS, large distributed botnets, or attacks that saturate the network before requests reach Node. Production deployment still needs an upstream CDN/WAF or reverse proxy with DDoS protection, connection and request limits, body-size limits, and origin access restricted to that proxy. In-memory rate limiting is per process and is not shared across multiple application instances.
 
-- `app.js` has an `escapeHtml` helper and uses it in many HTML templates.
-- HTML escaping does not validate URL schemes. In particular, contact links are inserted into an `href` after HTML escaping; escaping alone does not reject values such as `javascript:`.
-- Several generated controls use inline `onclick` attributes. At least one order-rendering path interpolates an order ID into a JavaScript string inside an HTML attribute. Replace these with delegated event listeners and `data-*` attributes, and validate URL protocols before creating links.
-- The current Content Security Policy is sent as `Content-Security-Policy-Report-Only`; it reports violations but does not enforce the policy.
+## Verification notes
 
-### 3. Request and resource exhaustion
+- The repository includes regression tests for safe JSON parsing, URL validation, bounded rate limiting, per-client concurrency limits, frontend/server integrity, and payment verification helpers.
+- Run `npm.cmd test` and `npm.cmd audit` from a clean checkout after pulling this branch.
+- SMTP delivery, production proxy configuration, and real traffic/load behavior are not verified by unit tests.
 
-- JSON request bodies have a 4 MiB default limit; some handlers use smaller limits.
-- Node HTTP timeouts are configured (`headersTimeout=15s`, `requestTimeout=60s`, `keepAliveTimeout=5s`) and `maxHeadersCount=100`.
-- The existing rate limiter is bounded in memory and is used by selected routes, but the inspected request handler does not apply a global API rate limit to every API request.
-- An in-process rate limiter is not a DDoS defense against volumetric traffic or distributed botnets. Production deployment needs an upstream reverse proxy/CDN/WAF with connection limits, request-rate controls, body-size limits, and origin protection.
-
-### 4. Recommended implementation order
-
-1. Add the missing payment/accounting modules and test files to the repository; verify that a clean checkout installs and starts.
-2. Add regression tests for SQL parameterization, route authorization, body limits, URL protocol validation, and DOM rendering of hostile values.
-3. Replace inline event-handler templates with delegated listeners and validate every externally configurable URL against explicit allowed protocols.
-4. Add conservative global API throttling and concurrency/resource limits, while preserving payment polling and normal user flows.
-5. Move production traffic behind a configured CDN/WAF/reverse proxy. Do not claim application code alone prevents DDoS.
-6. Only after tests pass, consider enforcing CSP. The existing inline event handlers and inline styles mean enforcement must be staged with a compatible nonce/hash or a frontend refactor.
-
-## Safety boundary
-
-This review intentionally does not claim complete protection from every injection class or DDoS. No changes have been made to authentication, session/device binding, owner/admin authorization, payment verification, order transitions, or balances in this review commit.
+This review does not claim complete protection or certify the application for production. Authentication, session/device binding, owner/admin authorization, payment verification, order transitions, and balances are outside the scope of this patch.

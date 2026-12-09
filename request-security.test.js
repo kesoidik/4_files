@@ -63,3 +63,48 @@ test('image source rejects oversized values and accepts empty input', () => {
   assert.equal(normalizeImageSource(''), '');
   assert.throws(() => normalizeImageSource('https://e.test/' + 'a'.repeat(20), 10), { status: 400 });
 });
+
+test('safe link validator allows supported schemes and rejects script or ambiguous URLs', () => {
+  const { normalizeSafeLink } = require('./request-security');
+  assert.equal(normalizeSafeLink('https://support.example/help'), 'https://support.example/help');
+  assert.equal(normalizeSafeLink('http://support.example/help'), 'http://support.example/help');
+  assert.equal(normalizeSafeLink('mailto:support@example.com?subject=Help'), 'mailto:support@example.com?subject=Help');
+  assert.equal(normalizeSafeLink('tel:+1 (555) 123-4567'), 'tel:+1 (555) 123-4567');
+  const controlCharacterUrl = 'https://example.com/' + String.fromCharCode(10) + 'header';
+  for (const value of [
+    'javascript:alert(1)',
+    'data:text/html,<script>alert(1)</script>',
+    'vbscript:msgbox(1)',
+    '//evil.example/path',
+    'https://trusted.example@evil.example/',
+    'https://user:pass@example.com/',
+    'mailto:not-an-email',
+    'tel:javascript:alert(1)',
+    controlCharacterUrl
+  ]) {
+    assert.throws(() => normalizeSafeLink(value), { status: 400 });
+  }
+  assert.throws(() => normalizeSafeLink('https://example.com/' + 'a'.repeat(600)), { status: 400 });
+});
+
+test('per-client concurrency limiter enforces per-key and global bounds and releases once', () => {
+  const { createBoundedConcurrencyLimiter } = require('./request-security');
+  const limiter = createBoundedConcurrencyLimiter({ maxTotal: 3, maxPerKey: 2 });
+  const a1 = limiter.acquire('ip-a');
+  const a2 = limiter.acquire('ip-a');
+  assert.equal(typeof a1, 'function');
+  assert.equal(typeof a2, 'function');
+  assert.equal(limiter.acquire('ip-a'), null, 'one IP cannot exceed its limit');
+  const b1 = limiter.acquire('ip-b');
+  assert.equal(typeof b1, 'function');
+  assert.equal(limiter.activeTotal, 3);
+  assert.equal(limiter.keyCount, 2);
+  assert.equal(limiter.acquire('ip-c'), null, 'global concurrency is bounded');
+  a1();
+  a1();
+  assert.equal(limiter.activeTotal, 2, 'release is idempotent');
+  assert.equal(typeof limiter.acquire('ip-a'), 'function');
+  a2();
+  b1();
+  assert.equal(limiter.activeTotal, 1);
+});
