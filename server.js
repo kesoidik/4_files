@@ -9,6 +9,7 @@ const { generateRegistrationOptions, verifyRegistrationResponse, generateAuthent
 const nodemailer = require('nodemailer');
 const { normalizeTonApiTrace, verifyNativeGramTrace, verifyJettonNotificationTrace, decodeTonStackAddress, verifySolanaTransaction, verifyEvmTransaction, verifyTronTransaction, tronBase58ToHex } = require('./ton-raw-deposit-verifier');
 const { canonicalBalanceAtomic, randomIncrementAtomic, normalizeDecimalInput } = require('./deposit-accounting');
+const { parseSafeJsonObject, parseSafeFormBody, createBoundedRateLimiter, normalizeImageSource } = require('./request-security');
 
 // Tiny .env reader (no extra runtime dependencies required).
 const ENV_PATH = path.join(__dirname, '.env');
@@ -480,8 +481,8 @@ const MIME = {
   '.json': 'application/json; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
   '.webp': 'image/webp', '.gif': 'image/gif', '.webm': 'video/webm', '.svg': 'image/svg+xml', '.ico': 'image/x-icon'
 };
-const rateBuckets = new Map();
-let rateCleanupCounter = 0;
+const API_MAX_BODY_BYTES = 3 * 1024 * 1024;
+const rateLimiter = createBoundedRateLimiter({ maxEntries: 5_000, cleanupEvery: 128 });
 
 function sendJson(res, status, payload, headers = {}) {
   const body = JSON.stringify(payload);
@@ -497,13 +498,27 @@ function sendJson(res, status, payload, headers = {}) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...responseHeaders });
   res.end(body);
 }
-function readBody(req, maxBytes = 4 * 1024 * 1024) {
+function validateIncomingBodyHeaders(req, maxBytes) {
+  const rawLength = req.headers['content-length'];
+  if (rawLength !== undefined) {
+    const lengthText = String(rawLength);
+    if (!/^\\d+$/.test(lengthText)) throw Object.assign(new Error('Некорректный Content-Length'), { status: 400 });
+    const length = Number(lengthText);
+    if (!Number.isSafeInteger(length) || length < 0) throw Object.assign(new Error('Некорректный Content-Length'), { status: 400 });
+    if (length > maxBytes) throw Object.assign(new Error('Слишком большой запрос'), { status: 413 });
+  }
+  const encoding = String(req.headers['content-encoding'] || 'identity').trim().toLowerCase();
+  if (encoding && encoding !== 'identity') throw Object.assign(new Error('Сжатое тело запроса не поддерживается.'), { status: 415 });
+}
+function readBody(req, maxBytes = API_MAX_BODY_BYTES) {
+  try { validateIncomingBodyHeaders(req, maxBytes); }
+  catch (error) { return Promise.reject(error); }
   if (Buffer.isBuffer(req.__bmRawBody)) {
     const rawBody = req.__bmRawBody;
     if (rawBody.length > maxBytes) return Promise.reject(Object.assign(new Error('Слишком большой запрос'), { status: 413 }));
     if (!rawBody.length) return Promise.resolve({});
-    try { return Promise.resolve(JSON.parse(rawBody.toString('utf8'))); }
-    catch { return Promise.reject(Object.assign(new Error('Некорректный JSON'), { status: 400 })); }
+    try { return Promise.resolve(parseSafeJsonObject(rawBody)); }
+    catch (error) { return Promise.reject(error); }
   }
   return new Promise((resolve, reject) => {
     const chunks = [];
@@ -517,26 +532,21 @@ function readBody(req, maxBytes = 4 * 1024 * 1024) {
     req.on('end', () => {
       if (tooLarge) return reject(Object.assign(new Error('Слишком большой запрос'), { status: 413 }));
       if (!size) return resolve({});
-      try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8'))); }
-      catch { reject(Object.assign(new Error('Некорректный JSON'), { status: 400 })); }
+      try { resolve(parseSafeJsonObject(Buffer.concat(chunks))); }
+      catch (error) { reject(error); }
     });
     req.on('aborted', () => reject(Object.assign(new Error('Запрос был прерван'), { status: 400 })));
     req.on('error', reject);
   });
 }
 function readFormBody(req, maxBytes = 8_000) {
+  try { validateIncomingBodyHeaders(req, maxBytes); }
+  catch (error) { return Promise.reject(error); }
   if (Buffer.isBuffer(req.__bmRawBody)) {
     const rawBody = req.__bmRawBody;
     if (rawBody.length > maxBytes) return Promise.reject(Object.assign(new Error('Слишком большой запрос'), { status: 413 }));
-    const params = new URLSearchParams(rawBody.toString('utf8'));
-    const parsed = Object.create(null);
-    for (const [key, value] of params) {
-      if (Object.prototype.hasOwnProperty.call(parsed, key)) {
-        if (!Array.isArray(parsed[key])) parsed[key] = [parsed[key]];
-        parsed[key].push(value);
-      } else parsed[key] = value;
-    }
-    return Promise.resolve(parsed);
+    try { return Promise.resolve(parseSafeFormBody(rawBody)); }
+    catch (error) { return Promise.reject(error); }
   }
   return new Promise((resolve, reject) => {
     const chunks = [];
@@ -549,7 +559,8 @@ function readFormBody(req, maxBytes = 8_000) {
     });
     req.on('end', () => {
       if (tooLarge) return reject(Object.assign(new Error('Слишком большой запрос'), { status: 413 }));
-      resolve(Object.fromEntries(new URLSearchParams(Buffer.concat(chunks).toString('utf8'))));
+      try { resolve(parseSafeFormBody(Buffer.concat(chunks))); }
+      catch (error) { reject(error); }
     });
     req.on('aborted', () => reject(Object.assign(new Error('Запрос был прерван'), { status: 400 })));
     req.on('error', reject);
@@ -762,8 +773,10 @@ function bmRequestProtocol(req) {
   }
   return 'http';
 }
-function bmCaptureRawRequestBody(req, maxBytes = 4 * 1024 * 1024) {
-  if (Buffer.isBuffer(req.__bmRawBody)) return Promise.resolve(req.__bmRawBody);
+function bmCaptureRawRequestBody(req, maxBytes = API_MAX_BODY_BYTES) {
+  try { validateIncomingBodyHeaders(req, maxBytes); }
+  catch (error) { return Promise.reject(error); }
+  if (Buffer.isBuffer(req.__bmRawBody)) return req.__bmRawBody.length <= maxBytes ? Promise.resolve(req.__bmRawBody) : Promise.reject(Object.assign(new Error('Слишком большой запрос'), { status: 413 }));
   const contentEncoding = String(req.headers['content-encoding'] || 'identity').trim().toLowerCase();
   if (contentEncoding && contentEncoding !== 'identity') return Promise.reject(Object.assign(new Error('Сжатое тело запроса не поддерживается.'), { status: 415 }));
   return new Promise((resolve, reject) => {
@@ -1001,30 +1014,7 @@ function getRateLimitClientIp(req) {
 }
 function checkRateLimit(req, key, max = 12, windowMs = 10 * 60 * 1000) {
   const ip = getRateLimitClientIp(req);
-  const bucketKey = `${key}:${ip}`;
-  const now = Date.now();
-  let bucket = rateBuckets.get(bucketKey);
-  if (!bucket || now >= bucket.resetAt) bucket = { start: now, count: 0, resetAt: now + windowMs };
-  bucket.count++;
-  // Refresh insertion order so the least recently used buckets are evicted first.
-  rateBuckets.delete(bucketKey);
-  rateBuckets.set(bucketKey, bucket);
-
-  // Periodically remove expired entries and enforce a hard memory bound.
-  rateCleanupCounter++;
-  if (rateCleanupCounter >= 128 || rateBuckets.size > 5000) {
-    rateCleanupCounter = 0;
-    for (const [storedKey, storedBucket] of rateBuckets) {
-      if (now >= storedBucket.resetAt) rateBuckets.delete(storedKey);
-    }
-    while (rateBuckets.size > 5000) {
-      const oldestKey = rateBuckets.keys().next().value;
-      if (oldestKey === undefined) break;
-      rateBuckets.delete(oldestKey);
-    }
-  }
-
-  if (bucket.count > max) throw Object.assign(new Error('\u0421\u043b\u0438\u0448\u043a\u043e\u043c \u043c\u043d\u043e\u0433\u043e \u043f\u043e\u043f\u044b\u0442\u043e\u043a. \u041f\u043e\u043f\u0440\u043e\u0431\u0443\u0439\u0442\u0435 \u043f\u043e\u0437\u0436\u0435.'), { status: 429 });
+  rateLimiter.consume(`${key}:${ip}`, max, windowMs);
 }
 function validateWallet(value, network) {
   const wallet = String(value || '').trim();
@@ -1063,7 +1053,7 @@ function cleanProduct(raw, id) {
     if (!Number.isSafeInteger(exchangeMinUsd) || exchangeMinUsd < 1 || exchangeMinUsd > 1_000_000 || !Number.isFinite(exchangeBaseTon) || exchangeBaseTon < 0 || exchangeBaseTon > 1_000_000 || Math.round(exchangeBaseTon * 100) !== exchangeBaseTon * 100 || !Number.isFinite(exchangeRateTon) || exchangeRateTon < 0.000001 || exchangeRateTon > 1000 || Math.round(exchangeRateTon * 1_000_000) !== exchangeRateTon * 1_000_000 || !Number.isFinite(minimumGram) || minimumGram <= 0) throw Object.assign(new Error('Проверьте параметры обмена: минимум USDT — целое число, базовая оплата GRAM — до 2 знаков, курс — до 6 знаков; минимальная оплата должна быть больше нуля.'), { status: 400 });
     exchangeConfig = { exchangeEnabled: raw.exchangeEnabled !== false, exchangeMinUsd, exchangeBaseTon, exchangeRateTon };
   }
-  const image = typeof raw.image === 'string' ? raw.image.slice(0, 2_500_000) : '';
+  const image = normalizeImageSource(raw.image);
   return { ...raw, ...exchangeConfig, id, title, price, priceTon, category, networks: category === 'crypto' ? networks : [], active: raw.active !== false, description: String(raw.description || '').slice(0, 4000), image };
 }
 function getProduct(id) {
@@ -1890,6 +1880,8 @@ async function verifyTonOrder(order) {
 async function routeApi(req, res, url) {
   const method = req.method || 'GET';
   const pathname = url.pathname;
+  checkRateLimit(req, 'api-global', 900, 60_000);
+  validateIncomingBodyHeaders(req, API_MAX_BODY_BYTES);
   const user = getUser(req);
 
   // BERSERK_DEVICE_KEY_BINDING_V1: cookies alone are not sufficient to authenticate a browser.
@@ -3441,12 +3433,35 @@ function serveStatic(req, res, url) {
     res.end(data);
   });
 }
+const MAX_IN_FLIGHT_REQUESTS = 200;
+let inFlightRequests = 0;
 const server = http.createServer(async (req, res) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
   res.setHeader('Content-Security-Policy-Report-Only', "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src 'self' https: wss:; font-src 'self' data: https:; require-trusted-types-for 'script'");
+
+  if (inFlightRequests >= MAX_IN_FLIGHT_REQUESTS) {
+    res.writeHead(503, {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'Retry-After': '1',
+      'Connection': 'close'
+    });
+    res.end(JSON.stringify({ error: 'Сервер временно занят. Повторите запрос.' }));
+    return;
+  }
+  inFlightRequests++;
+  let released = false;
+  const releaseRequestSlot = () => {
+    if (released) return;
+    released = true;
+    inFlightRequests = Math.max(0, inFlightRequests - 1);
+  };
+  res.once('finish', releaseRequestSlot);
+  res.once('close', releaseRequestSlot);
+
   const productionMode = process.env.NODE_ENV === 'production';
   const secureRequest = bmRequestProtocol(req) === 'https';
   const localLoopbackRequest = bmIsLocalLoopbackRequest(req);
@@ -3457,20 +3472,24 @@ const server = http.createServer(async (req, res) => {
   }
   if (productionMode && secureRequest) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
   try {
+    if (String(req.url || '').length > 4096) throw Object.assign(new Error('Слишком длинный URL запроса'), { status: 414 });
+    checkRateLimit(req, 'http-global', 3_000, 60_000);
     const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
     if (url.pathname.startsWith('/api/')) await routeApi(req, res, url);
     else serveStatic(req, res, url);
   } catch (error) {
-    if (!res.headersSent) sendJson(res, error.status || 500, { error: error.status ? error.message : 'Внутренняя ошибка сервера' });
-    else res.end();
+    if (!res.headersSent) {
+      const headers = error.status === 429 ? { 'Retry-After': String(error.retryAfterSeconds || 60) } : {};
+      sendJson(res, error.status || 500, { error: error.status ? error.message : 'Внутренняя ошибка сервера' }, headers);
+    } else res.end();
     if (!error.status) console.error(error);
   }
 });
-
-server.headersTimeout = 15_000;
-server.requestTimeout = 60_000;
+server.headersTimeout = 10_000;
+server.requestTimeout = 30_000;
+server.timeout = 60_000;
 server.keepAliveTimeout = 5_000;
-server.maxHeadersCount = 100;
+server.maxHeadersCount = 50;
 
 server.listen(PORT, HOST, () => {
   console.log(`Berserk Market работает: http://localhost:${PORT}`);
