@@ -1185,8 +1185,8 @@ body {
   --success: #69c69a;
   --radius: 14px;
   --shadow: 0 18px 55px rgba(0, 0, 0, .38);
-  /* Set to url("assets/berserk-winter-bg.webp") once the approved image is supplied. */
-  --winter-art: none;
+  /* Local-only personal-use wallpaper; keep the image out of the public repository. */
+  --winter-art: url("assets/berserk-winter-bg.jpg");
 }
 html { scroll-behavior: smooth; }
 body {
